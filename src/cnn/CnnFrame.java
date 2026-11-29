@@ -1,0 +1,204 @@
+package cnn;
+
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JSlider;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.FlowLayout;
+
+/** Main window: controls on top, the pipeline stages in the middle. */
+public class CnnFrame extends JFrame {
+    protected final CnnModel model = new CnnModel();
+    protected final JComboBox<String> imageBox = new JComboBox<>(Images.NAMES);
+    protected final JComboBox<Kernel> kernelBox = new JComboBox<>(Kernels.ALL.toArray(new Kernel[0]));
+    protected final JSlider slider = new JSlider(0, 99, 0);
+    protected final JLabel posLabel = new JLabel();
+    protected final JLabel sumLabel = new JLabel();
+    protected final JButton playBtn = new JButton("Play");
+    protected final JButton allBtn = new JButton("Show all");
+    protected final JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 6));
+    protected final JPanel views = new JPanel(new FlowLayout(FlowLayout.LEFT, 16, 8));
+    protected final JPanel bottom = new JPanel(new FlowLayout(FlowLayout.LEFT, 16, 8));
+    // [FIELDS-EXTRAS]
+    private final Timer timer;
+    private GridView inView, fmView, plView;
+    private double fmMax = 1, plMax = 1;
+    private boolean syncing;
+
+    public CnnFrame() {
+        super("CNN Lab");
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+
+        toolbar.add(new JLabel("Image:"));
+        toolbar.add(imageBox);
+        toolbar.add(new JLabel("Filter:"));
+        toolbar.add(kernelBox);
+        toolbar.add(playBtn);
+        toolbar.add(allBtn);
+        // [TOOLBAR-EXTRAS]
+
+        JPanel sliderRow = new JPanel(new BorderLayout(10, 0));
+        sliderRow.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 10, 0, 10));
+        sliderRow.add(new JLabel("Filter position"), BorderLayout.WEST);
+        sliderRow.add(slider, BorderLayout.CENTER);
+        posLabel.setPreferredSize(new Dimension(110, 20));
+        sliderRow.add(posLabel, BorderLayout.EAST);
+
+        buildViews();
+        // [AFTER-VIEWS]
+
+        sumLabel.setFont(sumLabel.getFont().deriveFont(Font.BOLD, 16f));
+        bottom.add(new JLabel("Sum of the products at this position:"));
+        bottom.add(sumLabel);
+        // [BOTTOM-EXTRAS]
+
+        JPanel north = new JPanel(new BorderLayout());
+        north.add(toolbar, BorderLayout.NORTH);
+        north.add(sliderRow, BorderLayout.SOUTH);
+        add(north, BorderLayout.NORTH);
+        add(views, BorderLayout.CENTER);
+        add(bottom, BorderLayout.SOUTH);
+
+        timer = new Timer(90, e -> {
+            if (slider.getValue() >= slider.getMaximum()) stopPlaying();
+            else slider.setValue(slider.getValue() + 1);
+        });
+        playBtn.addActionListener(e -> {
+            if (timer.isRunning()) { stopPlaying(); return; }
+            if (slider.getValue() >= slider.getMaximum()) slider.setValue(0);
+            playBtn.setText("Pause");
+            timer.start();
+        });
+        allBtn.addActionListener(e -> { stopPlaying(); slider.setValue(slider.getMaximum()); });
+        slider.addChangeListener(e -> { if (!syncing) refresh(); });
+        imageBox.addActionListener(e -> onImageChanged());
+        kernelBox.addActionListener(e -> onKernelChanged());
+
+        onImageChanged();
+        onKernelChanged();
+        pack();
+        setLocationRelativeTo(null);
+    }
+
+    // ----- state changes -----
+
+    protected void onImageChanged() {
+        model.setImage(Images.get(imageBox.getSelectedIndex()));
+        refresh();
+    }
+
+    protected void onKernelChanged() {
+        model.setKernel((Kernel) kernelBox.getSelectedItem());
+        pipelineChanged();
+    }
+
+    /** Call after anything that changes how features are computed (filter, stride, ...). */
+    protected void pipelineChanged() {
+        // [PIPELINE-CHANGED]
+        refresh();
+    }
+
+    protected void stopPlaying() {
+        timer.stop();
+        playBtn.setText("Play");
+    }
+
+    protected void refresh() {
+        syncing = true;
+        double[][] fm = model.featureMap();
+        double[][] pl = model.pooled();
+        int total = fm.length * fm[0].length;
+        slider.setMaximum(total - 1);
+        fmView.setDims(fm.length, fm[0].length);
+        plView.setDims(pl.length, pl[0].length);
+        fmMax = CnnModel.maxAbs(fm);
+        plMax = CnnModel.maxAbs(pl);
+        syncing = false;
+        posLabel.setText("row " + row() + ", col " + col());
+        sumLabel.setText(Theme.fmt(fm[row()][col()]));
+        // [REFRESH-EXTRAS]
+        views.revalidate();
+        views.repaint();
+        bottom.repaint();
+    }
+
+    // ----- helpers -----
+
+    private int fmCols() { return model.featureMap()[0].length; }
+    protected int row() { return slider.getValue() / fmCols(); }
+    protected int col() { return slider.getValue() % fmCols(); }
+    private int row0() { return row() * model.stride() - model.pad(); }
+    private int col0() { return col() * model.stride() - model.pad(); }
+
+    // ----- the four pipeline views -----
+
+    private void buildViews() {
+        inView = new GridView("1. Input (12x12)", 12, 12, 18, new CellPainter() {
+            public Color fill(int r, int c) { return model.image()[r][c] == 1 ? Theme.INK : Theme.EMPTY; }
+            public String text(int r, int c) { return null; }
+            public boolean outlined(int r, int c) {
+                int k = model.kernel().size();
+                return r >= row0() && r < row0() + k && c >= col0() && c < col0() + k;
+            }
+        });
+
+        GridView windowView = new GridView("2. Window", 3, 3, 38, new CellPainter() {
+            public Color fill(int r, int c) { return model.pixelAt(row0() + r, col0() + c) == 1 ? Theme.INK : Theme.EMPTY; }
+            public String text(int r, int c) { return String.valueOf(model.pixelAt(row0() + r, col0() + c)); }
+            public boolean outlined(int r, int c) { return false; }
+        });
+
+        GridView kernelView = new GridView("x Filter K", 3, 3, 38, new CellPainter() {
+            public Color fill(int r, int c) {
+                double v = model.kernel().weights()[r][c];
+                if (v > 0) return Theme.blend(Theme.POS, 0.25 + Math.abs(v) * 0.2);
+                if (v < 0) return Theme.blend(Theme.NEG, 0.25 + Math.abs(v) * 0.3);
+                return Theme.EMPTY;
+            }
+            public String text(int r, int c) { return Theme.fmt(model.kernel().weights()[r][c]); }
+            public boolean outlined(int r, int c) { return false; }
+        });
+
+        fmView = new GridView("3. Feature map", 10, 10, 20, new CellPainter() {
+            public Color fill(int r, int c) {
+                if (r * fmCols() + c > slider.getValue()) return Theme.EMPTY;
+                double v = model.featureMap()[r][c];
+                double a = Math.abs(v) / fmMax;
+                if (v > 0) return Theme.blend(Theme.POS, a);
+                if (v < 0) return Theme.blend(Theme.NEG, a);
+                return Theme.EMPTY;
+            }
+            public String text(int r, int c) { return null; }
+            public boolean outlined(int r, int c) { return r * fmCols() + c == slider.getValue(); }
+        });
+
+        plView = new GridView("4. ReLU + max pool", 5, 5, 34, new CellPainter() {
+            private boolean ready(int r, int c) {
+                int s = model.poolSize();
+                return (s * r + s - 1) * fmCols() + (s * c + s - 1) <= slider.getValue();
+            }
+            public Color fill(int r, int c) {
+                if (!ready(r, c)) return Theme.EMPTY;
+                return Theme.blend(Theme.TEAL, 0.12 + 0.88 * model.pooled()[r][c] / plMax);
+            }
+            public String text(int r, int c) { return ready(r, c) ? Theme.fmt(model.pooled()[r][c]) : null; }
+            public boolean outlined(int r, int c) { return false; }
+        });
+
+        views.add(inView);
+        views.add(windowView);
+        views.add(kernelView);
+        views.add(fmView);
+        views.add(plView);
+    }
+
+    // [METHODS-EXTRAS]
+}
