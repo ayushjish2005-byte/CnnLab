@@ -45,6 +45,10 @@ public class CnnFrame extends JFrame {
     private final JLabel sizeLabel = new JLabel();
     private final JCheckBox drawBox = new JCheckBox("Draw on input", true);
     private int drawValue = 1;
+    private final LossChart lossChart = new LossChart();
+    private final OutputView outputView = new OutputView();
+    private Classifier classifier;
+    private Timer trainTimer;
     // [FIELDS-EXTRAS]
     private final Timer timer;
     private GridView inView, fmView, plView;
@@ -84,6 +88,9 @@ public class CnnFrame extends JFrame {
         toolbar.add(clearBtn);
         toolbar.add(invertBtn);
         toolbar.add(loadBtn);
+        JButton trainBtn = new JButton("Train classifier");
+        trainBtn.addActionListener(e -> startTraining());
+        toolbar.add(trainBtn);
         // [TOOLBAR-EXTRAS]
 
         JPanel sliderRow = new JPanel(new BorderLayout(10, 0));
@@ -114,6 +121,8 @@ public class CnnFrame extends JFrame {
         bottom.add(new JLabel("Sum of the products at this position:"));
         bottom.add(sumLabel);
         bottom.add(sizeLabel);
+        bottom.add(lossChart);
+        bottom.add(outputView);
         // [BOTTOM-EXTRAS]
 
         JPanel north = new JPanel(new BorderLayout());
@@ -158,6 +167,10 @@ public class CnnFrame extends JFrame {
 
     /** Call after anything that changes how features are computed (filter, stride, ...). */
     protected void pipelineChanged() {
+        if (trainTimer != null) trainTimer.stop();
+        classifier = null;
+        lossChart.clear();
+        outputView.setStatus("Train the classifier to see predictions.");
         // [PIPELINE-CHANGED]
         refresh();
     }
@@ -183,6 +196,7 @@ public class CnnFrame extends JFrame {
         sizeLabel.setText("Output size = floor((" + model.image().length + " + 2*" + model.pad() + " - "
             + model.kernel().size() + ") / " + model.stride() + ") + 1 = " + fm.length
             + "   |   pooled: " + pl.length + "x" + pl[0].length);
+        outputView.setProbs(classifier == null ? null : classifier.predict(model.features()));
         // [REFRESH-EXTRAS]
         views.revalidate();
         views.repaint();
@@ -314,6 +328,31 @@ public class CnnFrame extends JFrame {
             JOptionPane.showMessageDialog(this, "Couldn't read that file. " + ex.getMessage(),
                 "Load failed", JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    /** Trains a softmax layer on shifted/noisy copies of the 3 shapes, 5 epochs per timer tick so the loss curve animates. */
+    private void startTraining() {
+        if (trainTimer != null) trainTimer.stop();
+        lossChart.clear();
+        Dataset train = Dataset.generate(model, 60, 1);
+        Dataset test = Dataset.generate(model, 40, 2);
+        Classifier c = new Classifier(Images.NAMES.length, train.x.get(0).length);
+        c.fitScale(train.x);
+        classifier = c;
+        int[] epochs = {0};
+        trainTimer = new Timer(30, e -> {
+            for (int i = 0; i < 5; i++) {
+                lossChart.add(c.step(train.x, train.y, 0.8));
+                epochs[0]++;
+            }
+            outputView.setStatus("Training... epoch " + epochs[0] + " / 200");
+            outputView.setProbs(c.predict(model.features()));
+            if (epochs[0] >= 200) {
+                trainTimer.stop();
+                outputView.setStatus("Done. Test accuracy: " + Math.round(c.accuracy(test.x, test.y) * 100) + "%");
+            }
+        });
+        trainTimer.start();
     }
 
     // [METHODS-EXTRAS]
