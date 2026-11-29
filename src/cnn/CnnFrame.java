@@ -5,7 +5,9 @@ import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JOptionPane;
 import javax.swing.JSlider;
+import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import java.awt.BorderLayout;
@@ -13,6 +15,7 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FlowLayout;
+import java.awt.GridLayout;
 
 /** Main window: controls on top, the pipeline stages in the middle. */
 public class CnnFrame extends JFrame {
@@ -43,6 +46,9 @@ public class CnnFrame extends JFrame {
         toolbar.add(kernelBox);
         toolbar.add(playBtn);
         toolbar.add(allBtn);
+        JButton customBtn = new JButton("Edit custom filter");
+        customBtn.addActionListener(e -> editCustomKernel());
+        toolbar.add(customBtn);
         // [TOOLBAR-EXTRAS]
 
         JPanel sliderRow = new JPanel(new BorderLayout(10, 0));
@@ -198,6 +204,35 @@ public class CnnFrame extends JFrame {
         views.add(kernelView);
         views.add(fmView);
         views.add(plView);
+    }
+
+    /** Lets the user type their own 3x3 filter and selects it. */
+    private void editCustomKernel() {
+        double[][] w = Kernels.CUSTOM.weights();
+        JTextField[][] fields = new JTextField[3][3];
+        JPanel grid = new JPanel(new GridLayout(3, 3, 4, 4));
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) {
+                fields[i][j] = new JTextField(String.valueOf(w[i][j]), 4);
+                fields[i][j].setHorizontalAlignment(JTextField.CENTER);
+                grid.add(fields[i][j]);
+            }
+        int ok = JOptionPane.showConfirmDialog(this, grid, "Custom 3x3 filter",
+            JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (ok != JOptionPane.OK_OPTION) return;
+        try {
+            double[][] parsed = new double[3][3];
+            for (int i = 0; i < 3; i++)
+                for (int j = 0; j < 3; j++)
+                    parsed[i][j] = Double.parseDouble(fields[i][j].getText().trim());
+            for (int i = 0; i < 3; i++) System.arraycopy(parsed[i], 0, w[i], 0, 3);
+            kernelBox.setSelectedItem(Kernels.CUSTOM);
+            model.setKernel(Kernels.CUSTOM);
+            pipelineChanged();
+        } catch (NumberFormatException ex) {
+            JOptionPane.showMessageDialog(this, "Enter numbers only, for example -1 or 0.5.",
+                "Invalid value", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     // [METHODS-EXTRAS]
