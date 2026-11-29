@@ -14,16 +14,30 @@ public class CnnModel {
     public double[][] featureMap() { return featureMap; }
     public double[][] pooled() { return pooled; }
 
-    public int stride() { return 1; }
-    public int pad() { return 0; }
-    public int poolSize() { return 2; }
+    private int stride = 1;
+    private int pad = 0;
+    private int poolSize = 2;
+    private boolean avgPool = false;
+
+    public int stride() { return stride; }
+    public int pad() { return pad; }
+    public int poolSize() { return poolSize; }
+    public boolean avgPool() { return avgPool; }
+
+    public void setConfig(int stride, int pad, int poolSize, boolean avgPool) {
+        this.stride = stride;
+        this.pad = pad;
+        this.poolSize = poolSize;
+        this.avgPool = avgPool;
+        recompute();
+    }
 
     public void setImage(int[][] img) { image = img; recompute(); }
     public void setKernel(Kernel k) { kernel = k; recompute(); }
 
     public void recompute() {
-        featureMap = convolve(image, kernel.weights());
-        pooled = reluMaxPool(featureMap, poolSize());
+        featureMap = convolve(image, kernel.weights(), stride, pad);
+        pooled = pool(featureMap, poolSize, avgPool);
     }
 
     /** Pixel value, or 0 when (r, c) is outside the image. */
@@ -32,33 +46,43 @@ public class CnnModel {
         return inside ? image[r][c] : 0;
     }
 
-    /** S(i,j) = sum_m sum_n I(i+m, j+n) * K(m,n), "valid" convolution (no padding, stride 1). */
-    public static double[][] convolve(int[][] img, double[][] k) {
-        int kn = k.length;
-        int out = img.length - kn + 1;
+    /** Output width of a convolution: floor((N + 2P - K) / S) + 1. */
+    public static int outputSize(int n, int k, int stride, int pad) {
+        return (n + 2 * pad - k) / stride + 1;
+    }
+
+    /** S(i,j) = sum_m sum_n I(i*s+m-p, j*s+n-p) * K(m,n); pixels outside the image count as 0. */
+    public static double[][] convolve(int[][] img, double[][] k, int stride, int pad) {
+        int kn = k.length, n = img.length;
+        int out = outputSize(n, kn, stride, pad);
         double[][] fm = new double[out][out];
         for (int i = 0; i < out; i++)
             for (int j = 0; j < out; j++) {
                 double s = 0;
                 for (int m = 0; m < kn; m++)
-                    for (int n = 0; n < kn; n++)
-                        s += img[i + m][j + n] * k[m][n];
+                    for (int q = 0; q < kn; q++) {
+                        int r = i * stride - pad + m, c = j * stride - pad + q;
+                        if (r >= 0 && c >= 0 && r < n && c < n) s += img[r][c] * k[m][q];
+                    }
                 fm[i][j] = s;
             }
         return fm;
     }
 
-    /** ReLU, then max over non-overlapping size x size blocks. */
-    public static double[][] reluMaxPool(double[][] fm, int size) {
+    /** ReLU, then max or average over non-overlapping size x size blocks. */
+    public static double[][] pool(double[][] fm, int size, boolean avg) {
         int rows = fm.length / size, cols = fm[0].length / size;
         double[][] out = new double[rows][cols];
         for (int a = 0; a < rows; a++)
             for (int b = 0; b < cols; b++) {
-                double mx = 0; // starting at 0 applies ReLU
+                double mx = 0, sum = 0; // starting max at 0 applies ReLU
                 for (int p = 0; p < size; p++)
-                    for (int q = 0; q < size; q++)
-                        mx = Math.max(mx, fm[a * size + p][b * size + q]);
-                out[a][b] = mx;
+                    for (int q = 0; q < size; q++) {
+                        double v = Math.max(0, fm[a * size + p][b * size + q]);
+                        mx = Math.max(mx, v);
+                        sum += v;
+                    }
+                out[a][b] = avg ? sum / (size * size) : mx;
             }
         return out;
     }
