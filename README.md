@@ -24,14 +24,13 @@ CNN Lab demystifies how convolutional neural networks process images by letting 
 
 ## 📸 Demo & Screenshots
 
-> **Note:** Save screenshots from your demo run into a `docs/` folder in your repository to render them here on GitHub:
-
 <img width="1710" height="1075" alt="Screenshot 2026-11-29 at 2 32 18 PM" src="https://github.com/user-attachments/assets/c13e168c-3953-4ff0-82f6-5bf8c493a2a2" />
 
 ---
 
 <img width="1117" height="549" alt="Screenshot 2026-11-29 at 2 34 42 PM" src="https://github.com/user-attachments/assets/6904237c-7a92-40d6-8406-6ce3966ae3da" />
 
+---
 
 ### Workspace Overview
 1. **Input ($12 \times 12$):** Interactive binary/grayscale pixel grid with a highlighted $3 \times 3$ sliding window.
