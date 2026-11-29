@@ -33,6 +33,17 @@ public class CnnModel {
     }
 
     public void setImage(int[][] img) { image = img; recompute(); }
+    /** Flattened pooled features for any image, using the current filter and settings (model state is untouched). */
+    public double[] featuresFor(int[][] img) {
+        double[][] p = pool(convolve(img, kernel.weights(), stride, pad), poolSize, avgPool);
+        double[] flat = new double[p.length * p[0].length];
+        for (int i = 0; i < p.length; i++)
+            System.arraycopy(p[i], 0, flat, i * p[0].length, p[0].length);
+        return flat;
+    }
+
+    public double[] features() { return featuresFor(image); }
+
     public void setPixel(int r, int c, int value) {
         image[r][c] = value;
         recompute();
