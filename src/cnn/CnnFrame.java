@@ -16,6 +16,7 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
+import java.awt.event.ActionListener;
 
 /** Main window: controls on top, the pipeline stages in the middle. */
 public class CnnFrame extends JFrame {
@@ -30,6 +31,10 @@ public class CnnFrame extends JFrame {
     protected final JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 6));
     protected final JPanel views = new JPanel(new FlowLayout(FlowLayout.LEFT, 16, 8));
     protected final JPanel bottom = new JPanel(new FlowLayout(FlowLayout.LEFT, 16, 8));
+    private final JComboBox<Integer> strideBox = new JComboBox<>(new Integer[]{1, 2});
+    private final JComboBox<Integer> padBox = new JComboBox<>(new Integer[]{0, 1});
+    private final JComboBox<String> poolBox = new JComboBox<>(new String[]{"Max 2x2", "Avg 2x2", "Max 3x3"});
+    private final JLabel sizeLabel = new JLabel();
     // [FIELDS-EXTRAS]
     private final Timer timer;
     private GridView inView, fmView, plView;
@@ -49,6 +54,16 @@ public class CnnFrame extends JFrame {
         JButton customBtn = new JButton("Edit custom filter");
         customBtn.addActionListener(e -> editCustomKernel());
         toolbar.add(customBtn);
+        toolbar.add(new JLabel("Stride:"));
+        toolbar.add(strideBox);
+        toolbar.add(new JLabel("Padding:"));
+        toolbar.add(padBox);
+        toolbar.add(new JLabel("Pooling:"));
+        toolbar.add(poolBox);
+        ActionListener configListener = e -> onConfigChanged();
+        strideBox.addActionListener(configListener);
+        padBox.addActionListener(configListener);
+        poolBox.addActionListener(configListener);
         // [TOOLBAR-EXTRAS]
 
         JPanel sliderRow = new JPanel(new BorderLayout(10, 0));
@@ -64,6 +79,7 @@ public class CnnFrame extends JFrame {
         sumLabel.setFont(sumLabel.getFont().deriveFont(Font.BOLD, 16f));
         bottom.add(new JLabel("Sum of the products at this position:"));
         bottom.add(sumLabel);
+        bottom.add(sizeLabel);
         // [BOTTOM-EXTRAS]
 
         JPanel north = new JPanel(new BorderLayout());
@@ -130,6 +146,9 @@ public class CnnFrame extends JFrame {
         syncing = false;
         posLabel.setText("row " + row() + ", col " + col());
         sumLabel.setText(Theme.fmt(fm[row()][col()]));
+        sizeLabel.setText("Output size = floor((" + model.image().length + " + 2*" + model.pad() + " - "
+            + model.kernel().size() + ") / " + model.stride() + ") + 1 = " + fm.length
+            + "   |   pooled: " + pl.length + "x" + pl[0].length);
         // [REFRESH-EXTRAS]
         views.revalidate();
         views.repaint();
@@ -186,7 +205,7 @@ public class CnnFrame extends JFrame {
             public boolean outlined(int r, int c) { return r * fmCols() + c == slider.getValue(); }
         });
 
-        plView = new GridView("4. ReLU + max pool", 5, 5, 34, new CellPainter() {
+        plView = new GridView("4. ReLU + pooling", 5, 5, 34, new CellPainter() {
             private boolean ready(int r, int c) {
                 int s = model.poolSize();
                 return (s * r + s - 1) * fmCols() + (s * c + s - 1) <= slider.getValue();
@@ -233,6 +252,13 @@ public class CnnFrame extends JFrame {
             JOptionPane.showMessageDialog(this, "Enter numbers only, for example -1 or 0.5.",
                 "Invalid value", JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    private void onConfigChanged() {
+        int poolIdx = poolBox.getSelectedIndex();
+        model.setConfig((Integer) strideBox.getSelectedItem(), (Integer) padBox.getSelectedItem(),
+            poolIdx == 2 ? 3 : 2, poolIdx == 1);
+        pipelineChanged();
     }
 
     // [METHODS-EXTRAS]
