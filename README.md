@@ -28,7 +28,8 @@ CNN Lab demystifies how convolutional neural networks process images by letting 
 
 ---
 
-<img width="1117" height="549" alt="Screenshot 2026-11-29 at 2 34 42 PM" src="https://github.com/user-attachments/assets/6904237c-7a92-40d6-8406-6ce3966ae3da" />
+<img width="1118" height="548" alt="Screenshot 2026-11-29 at 2 37 13 PM" src="https://github.com/user-attachments/assets/5d7c751e-6595-4602-b6b8-9113c35c40fc" />
+
 
 ---
 
