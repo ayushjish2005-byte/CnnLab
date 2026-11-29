@@ -39,6 +39,13 @@ public class GridView extends JPanel {
         setPreferredSize(new Dimension(Math.max(cols * cell + 8, 150), rows * cell + 34));
     }
 
+    /** Returns {row, col} of the cell under the point, or null if the point is outside the grid. */
+    public int[] cellAt(java.awt.Point p) {
+        if (p.x < 4 || p.y < 24) return null;
+        int c = (p.x - 4) / cell, r = (p.y - 24) / cell;
+        return (r < rows && c < cols) ? new int[]{r, c} : null;
+    }
+
     // [GRIDVIEW-EXTRAS]
 
     @Override protected void paintComponent(Graphics g0) {

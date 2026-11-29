@@ -1,6 +1,10 @@
 package cnn;
 
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JFileChooser;
+import javax.swing.filechooser.FileNameExtensionFilter;
+import javax.imageio.ImageIO;
 import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -17,6 +21,10 @@ import java.awt.Font;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.awt.event.ActionListener;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
 
 /** Main window: controls on top, the pipeline stages in the middle. */
 public class CnnFrame extends JFrame {
@@ -35,6 +43,8 @@ public class CnnFrame extends JFrame {
     private final JComboBox<Integer> padBox = new JComboBox<>(new Integer[]{0, 1});
     private final JComboBox<String> poolBox = new JComboBox<>(new String[]{"Max 2x2", "Avg 2x2", "Max 3x3"});
     private final JLabel sizeLabel = new JLabel();
+    private final JCheckBox drawBox = new JCheckBox("Draw on input", true);
+    private int drawValue = 1;
     // [FIELDS-EXTRAS]
     private final Timer timer;
     private GridView inView, fmView, plView;
@@ -64,6 +74,16 @@ public class CnnFrame extends JFrame {
         strideBox.addActionListener(configListener);
         padBox.addActionListener(configListener);
         poolBox.addActionListener(configListener);
+        JButton clearBtn = new JButton("Clear");
+        JButton invertBtn = new JButton("Invert");
+        JButton loadBtn = new JButton("Load image...");
+        clearBtn.addActionListener(e -> { model.setImage(new int[Images.SIZE][Images.SIZE]); refresh(); });
+        invertBtn.addActionListener(e -> { model.setImage(ImageLoader.invert(model.image())); refresh(); });
+        loadBtn.addActionListener(e -> loadImageFile());
+        toolbar.add(drawBox);
+        toolbar.add(clearBtn);
+        toolbar.add(invertBtn);
+        toolbar.add(loadBtn);
         // [TOOLBAR-EXTRAS]
 
         JPanel sliderRow = new JPanel(new BorderLayout(10, 0));
@@ -74,6 +94,20 @@ public class CnnFrame extends JFrame {
         sliderRow.add(posLabel, BorderLayout.EAST);
 
         buildViews();
+        MouseAdapter painter = new MouseAdapter() {
+            @Override public void mousePressed(MouseEvent e) {
+                int[] cell = drawBox.isSelected() ? inView.cellAt(e.getPoint()) : null;
+                if (cell == null) return;
+                drawValue = 1 - model.image()[cell[0]][cell[1]];
+                paintCell(cell);
+            }
+            @Override public void mouseDragged(MouseEvent e) {
+                int[] cell = drawBox.isSelected() ? inView.cellAt(e.getPoint()) : null;
+                if (cell != null) paintCell(cell);
+            }
+        };
+        inView.addMouseListener(painter);
+        inView.addMouseMotionListener(painter);
         // [AFTER-VIEWS]
 
         sumLabel.setFont(sumLabel.getFont().deriveFont(Font.BOLD, 16f));
@@ -259,6 +293,27 @@ public class CnnFrame extends JFrame {
         model.setConfig((Integer) strideBox.getSelectedItem(), (Integer) padBox.getSelectedItem(),
             poolIdx == 2 ? 3 : 2, poolIdx == 1);
         pipelineChanged();
+    }
+
+    private void paintCell(int[] cell) {
+        if (model.image()[cell[0]][cell[1]] == drawValue) return;
+        model.setPixel(cell[0], cell[1], drawValue);
+        refresh();
+    }
+
+    private void loadImageFile() {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setFileFilter(new FileNameExtensionFilter("Images (png, jpg, gif, bmp)", "png", "jpg", "jpeg", "gif", "bmp"));
+        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        try {
+            BufferedImage img = ImageIO.read(chooser.getSelectedFile());
+            if (img == null) throw new IOException("Not a supported image file.");
+            model.setImage(ImageLoader.toBinary(img));
+            refresh();
+        } catch (IOException ex) {
+            JOptionPane.showMessageDialog(this, "Couldn't read that file. " + ex.getMessage(),
+                "Load failed", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     // [METHODS-EXTRAS]

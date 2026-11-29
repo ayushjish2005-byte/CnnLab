@@ -33,6 +33,11 @@ public class CnnModel {
     }
 
     public void setImage(int[][] img) { image = img; recompute(); }
+    public void setPixel(int r, int c, int value) {
+        image[r][c] = value;
+        recompute();
+    }
+
     public void setKernel(Kernel k) { kernel = k; recompute(); }
 
     public void recompute() {
